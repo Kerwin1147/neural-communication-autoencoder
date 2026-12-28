@@ -27,7 +27,7 @@ EXPERIMENTS = {
     "single_4": Experiment(1, 1, 2, 1200),
     "single_16": Experiment(1, 1, 4, 3000),
     "single_64": Experiment(1, 1, 6, 6000, train_db=12),
-    "single_16_fixed": Experiment(1, 1, 4, 3000, fixed_energy=True),
+    "single_256": Experiment(1, 1, 8, 9000, train_db=17, batch_size=2048),
     "dual_1_1": Experiment(2, 1, 1, 1500),
     "dual_2_2": Experiment(2, 2, 2, 2000),
     "dual_4_4": Experiment(2, 4, 4, 4000),
@@ -43,3 +43,10 @@ class Evaluation:
     min_errors: int = 300
     min_blocks: int = 131_072
     max_blocks: int = 1_000_000
+
+
+def evaluation_for(cfg: Experiment) -> Evaluation:
+    """256-QAM 的低误块率区间超出常规扫描范围。"""
+    if cfg.users == 1 and cfg.messages == 256:
+        return Evaluation(stop_db=22)
+    return Evaluation()

@@ -1,6 +1,7 @@
 """端到端联合优化发射机与接收机。"""
 
 import math
+from collections.abc import Iterator
 
 import torch
 from torch import nn
@@ -10,8 +11,19 @@ from communication import awgn, interference_channel, noise_std
 from config import Experiment
 
 
-def train(models: nn.ModuleList, cfg: Experiment, device: torch.device) -> list[dict]:
+def snapshot(models: nn.ModuleList) -> dict:
+    """权重快照独立存放在 CPU，后续训练不会修改已记录的参数。"""
+    return {k: v.to("cpu", copy=True) for k, v in models.state_dict().items()}
+
+
+def train(models: nn.ModuleList, cfg: Experiment, device: torch.device,
+          *, schedule: Iterator[float] | None = None, checkpoints: dict | None = None) -> list[dict]:
+    """默认使用固定噪声强度。对照实验可按更新步提供一列信噪比（dB）。"""
     models.train()
+    if checkpoints is not None:
+        # 最初几步子空间变化较快，之后每 10% 保存一次。仅保留参数，不复制优化器状态。
+        milestones = {1, 5, 10, 25, 50, 100, 200} | {round(cfg.steps * i / 10) for i in range(1, 11)}
+        checkpoints[0] = snapshot(models)
     optimizer = torch.optim.Adam(models.parameters(), lr=cfg.learning_rate,
                                  fused=device.type == "cuda")
     std = noise_std(cfg.rate, cfg.train_db)
@@ -22,10 +34,14 @@ def train(models: nn.ModuleList, cfg: Experiment, device: torch.device) -> list[
     count = 0
 
     for step in range(1, cfg.steps + 1):
+        if schedule is not None:
+            std = noise_std(cfg.rate, next(schedule))
+        # 余弦退火只调整学习率，独立于信道噪声。
         progress = (step - 1) / cfg.steps
         lr = cfg.learning_rate * (0.55 + 0.45 * math.cos(math.pi * progress))
         optimizer.param_groups[0]["lr"] = lr
         labels = torch.randint(cfg.messages, (cfg.users, cfg.batch_size), device=device)
+        # 先对整个码本做能量归一化，再按消息编号取样，避免批次组成影响发射功率。
         signals = [model.encoder()[s] for model, s in zip(models, labels)]
         if cfg.users == 1:
             received = [awgn(signals[0], std)]
@@ -40,6 +56,9 @@ def train(models: nn.ModuleList, cfg: Experiment, device: torch.device) -> list[
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
         optimizer.step()
+
+        if checkpoints is not None and step in milestones:
+            checkpoints[step] = snapshot(models)
 
         with torch.no_grad():
             totals += torch.cat((loss.view(1), losses, weights))

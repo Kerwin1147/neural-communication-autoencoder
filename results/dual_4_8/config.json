@@ -9,6 +9,13 @@
     "batch_size": 2048,
     "learning_rate": 0.003
   },
+  "seed": 42,
+  "python": "3.11.15",
+  "torch": "2.11.0+cu126",
+  "train_device": "cuda:0",
+  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "cuda": "12.6",
+  "train_peak_mib": 43.23,
   "evaluation": {
     "start_db": -2,
     "stop_db": 14,
@@ -17,12 +24,5 @@
     "min_blocks": 131072,
     "max_blocks": 1000000
   },
-  "seed": 42,
-  "python": "3.11.15",
-  "torch": "2.11.0+cu126",
-  "train_device": "cuda:0",
-  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
-  "cuda": "12.6",
-  "train_peak_mib": 43.23,
   "test_device": "cuda:0"
 }

@@ -1,0 +1,28 @@
+{
+  "experiment": {
+    "users": 1,
+    "n": 1,
+    "k": 8,
+    "steps": 9000,
+    "train_db": 17,
+    "fixed_energy": false,
+    "batch_size": 2048,
+    "learning_rate": 0.003
+  },
+  "seed": 42,
+  "python": "3.11.15",
+  "torch": "2.11.0+cu126",
+  "train_device": "cuda:0",
+  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "cuda": "12.6",
+  "train_peak_mib": 34.34,
+  "evaluation": {
+    "start_db": -2,
+    "stop_db": 22,
+    "batch_size": 32768,
+    "min_errors": 300,
+    "min_blocks": 131072,
+    "max_blocks": 1000000
+  },
+  "test_device": "cuda:0"
+}

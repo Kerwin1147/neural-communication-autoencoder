@@ -25,6 +25,7 @@ def constellations(models: nn.ModuleList) -> list[dict]:
 @torch.inference_mode()
 def evaluate(models: nn.ModuleList, cfg: Experiment, test: Evaluation,
              device: torch.device) -> list[dict]:
+    """逐点统计误块。一个用户的一条消息计为一块，与码字包含的时隙数无关。"""
     models.eval()
     books = [model.encoder() for model in models]
     if cfg.users == 1:
@@ -37,6 +38,7 @@ def evaluate(models: nn.ModuleList, cfg: Experiment, test: Evaluation,
     rows = []
     for db in range(test.start_db, test.stop_db + 1):
         std = noise_std(cfg.rate, db)
+        # 每行对应一个用户，两列分别累计 AE 和传统基线的错误块数。
         errors = torch.zeros((cfg.users, 2), device=device, dtype=torch.long)
         blocks = 0
         while blocks < test.max_blocks:
@@ -56,11 +58,13 @@ def evaluate(models: nn.ModuleList, cfg: Experiment, test: Evaluation,
                 errors[i, 0] += (predicted != s).sum()
                 errors[i, 1] += (baseline != s).sum()
             blocks += size
+            # 所有用户的两种方法都积累了足够错误时才提前结束，否则测到块数上限。
             if blocks >= test.min_blocks and errors.min().item() >= test.min_errors:
                 break
 
         counts = errors.tolist()
         if cfg.users == 2:
+            # mean 行合并双方的错误数与块数，不将两人的消息算作一个联合块。
             counts.append(errors.sum(dim=0).tolist())
         for user, (ae, ref) in enumerate(counts, start=1):
             pooled = user > cfg.users

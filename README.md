@@ -9,12 +9,14 @@
 
 项目包含八组实验的模型权重、原始数据及性能图表。现有结果可直接查阅，无需安装运行环境。
 
+八组主实验均采用**平均功率约束和固定训练信噪比**。[三项扩展实验](#扩展实验概览)分别考察逐码字固定能量、训练信噪比策略和多时隙码字的几何结构。
+
 | 章节 | 内容索引 |
 |---|---|
 | [项目结构与运行环境](#项目结构与运行环境) | [目录结构](#目录结构) · [环境配置](#环境配置) · [计算设备与运行记录](#计算设备与运行记录) |
-| [运行指南](#运行指南) | [命令行参数](#命令行参数) · [运行模式与文件读写](#运行模式与文件读写) · [常用组合命令](#常用组合命令) |
+| [运行指南](#运行指南) | [命令行参数](#命令行参数) · [运行模式与文件读写](#运行模式与文件读写) · [常用组合命令](#常用组合命令) · [扩展实验命令](#独立扩展实验) |
 | [实验设计与参数配置](#实验设计与参数配置) | [消息与信道维度](#消息与信道维度) · [八组实验配置](#八组实验配置) · [通信模型与训练方法](#通信模型与训练方法) · [训练与评估参数](#训练与评估参数) |
-| [实验结果与数据说明](#实验结果与数据说明) | [综合图表](#综合图表) · [分组实验图表](#分组实验图表) · [性能指标与图表解读](#性能指标与图表解读) · [结果文件与数据字段](#结果文件与数据字段) |
+| [实验结果与数据说明](#实验结果与数据说明) | [综合图表](#综合图表) · [分组实验图表](#分组实验图表) · [扩展实验概览](#扩展实验概览) · [性能指标与图表解读](#性能指标与图表解读) · [结果文件与数据字段](#结果文件与数据字段) |
 
 ## 项目结构与运行环境
 
@@ -34,9 +36,17 @@ neural-communication-autoencoder/
 ├── train.py                        单用户和双用户训练、动态损失权重
 ├── evaluate.py                     批量测试、误块统计、导出码本坐标
 ├── plot.py                         用已有数据生成单组图和综合图
+├── experiments/                    扩展实验及独立说明
+│   ├── README.md                   复现命令、对照方法和结论
+│   ├── __init__.py                 包说明
+│   ├── __main__.py                 扩展实验命令行入口
+│   ├── fixed_energy.py             逐码字固定能量与平均功率对照
+│   ├── snr.py                      训练信噪比策略对照
+│   ├── pca.py                      主成分分析与检查点正交性曲线
+│   └── receivers.py                接收机对照及分时传输理论曲线
 └── results/                        正式结果
     ├── single_4/
-    ├── single_16/                  以此为例，八个实验子目录结构相同
+    ├── single_16/                  以此为例，列出各组共有的文件
     │   ├── config.json             本组参数、种子及设备记录
     │   ├── model.pt                训练结束时的网络权重
     │   ├── training.csv            训练损失、权重和学习率
@@ -46,15 +56,19 @@ neural-communication-autoencoder/
     │   ├── bler.csv                各信噪比的错误数、块数和 BLER
     │   └── bler.png                BLER 对比曲线
     ├── single_64/
-    ├── single_16_fixed/
+    ├── single_256/
     ├── dual_1_1/
     ├── dual_2_2/
     ├── dual_4_4/
     ├── dual_4_8/
+    │   └── checkpoints.pt          dual_2_2、dual_4_4、dual_4_8 各自额外保存
+    ├── experiments/                仅由扩展实验写入
+    │   ├── fixed_energy/           八组固定能量模型及功率约束对照
+    │   ├── snr/                    多种子训练策略对照数据及图表
+    │   └── pca/                    码字投影、正交性演化及接收机对照
     └── figures/                    跨实验综合图
         ├── single_constellations.png
         ├── single_bler.png
-        ├── normalization_comparison.png
         ├── dual_constellations.png
         └── dual_bler.png
 ```
@@ -63,32 +77,57 @@ neural-communication-autoencoder/
 
 ### 环境配置
 
-下列命令适用于 Windows PowerShell，工作目录为包含 `main.py` 的 `neural-communication-autoencoder/`。随项目提供的实验结果采用 Python 3.11.15、PyTorch 2.11.0+cu126、NumPy 2.4.6 和 Matplotlib 3.10.8，训练与评估设备为 NVIDIA GeForce RTX 4060 Laptop GPU。依赖版本见 [requirements.txt](requirements.txt)。
+以下命令适用于 Windows 64 位 PowerShell，在包含 `main.py` 的项目根目录执行。仅查阅已有图表和 CSV 无需安装依赖。复现实验时，已有 `dl_basic` 环境可直接复用，新环境建议使用 uv。两种方式任选其一。
+
+| 项目 | 随附结果的运行环境 |
+|---|---|
+| Python | 3.11.15 |
+| PyTorch | `2.11.0+cu126`，对应 CUDA 12.6 构建 |
+| NumPy / Matplotlib | 2.4.6 / 3.10.8 |
+| GPU / NVIDIA 驱动 | GeForce RTX 4060 Laptop GPU / 566.24 |
+
+表中为实测配置，其他支持相应 CUDA 构建的 NVIDIA 显卡和驱动也可使用。先执行 `nvidia-smi` 检查系统是否能识别显卡。PyTorch 自身的 CUDA 构建版本以 `torch.version.cuda` 为准。
 
 #### 复用 Conda 环境
 
-以下示例使用 `dl_basic` 环境。其他 Conda 环境可替换第一行中的环境名称。
-
 ```powershell
 conda activate dl_basic
-python -c "import sys, torch, numpy, matplotlib; print(sys.executable); print(torch.__version__, numpy.__version__, matplotlib.__version__); print(torch.cuda.is_available())"
+python -c "import sys; print(sys.executable)"
 ```
 
-输出依次为解释器路径、各依赖版本及 CUDA 可用状态。若缺少依赖，可在已激活的环境中执行 `python -m pip install -r requirements.txt`。CUDA 检测结果为 `True` 时可指定 `--device cuda`。
+确认解释器路径属于 `dl_basic`，然后执行下方的 [GPU 验证](#gpu-验证)。验证通过后可直接运行实验。已有环境若缺少依赖或安装了 CPU 版 PyTorch，建议使用下一节的独立环境，以免改动其他项目共用的依赖。
 
 #### 使用 uv 创建独立环境
 
-以下命令依次创建 Python 3.11 虚拟环境、安装项目依赖并检查 PyTorch 的 CUDA 支持。
+以下命令需要已安装支持 `--torch-backend` 的 uv。首次创建 `.venv` 时执行第一行，已有 Python 3.11 虚拟环境时可跳过。若需将下载缓存放到 D 盘，可先在当前终端执行 `$env:UV_CACHE_DIR = 'D:\uv-cache'`。
 
 ```powershell
 uv venv --python 3.11
-uv pip install --python .\.venv\Scripts\python.exe -r requirements.txt
-.\.venv\Scripts\python.exe -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available())"
+uv pip install --python .\.venv\Scripts\python.exe --torch-backend=cu126 -r requirements.txt "torch==2.11.0+cu126"
+.\.venv\Scripts\Activate.ps1
 ```
 
-执行 `.\.venv\Scripts\Activate.ps1` 激活环境后，可直接运行后文的 `python` 命令。未激活时，可将命令中的 `python` 替换为 `.\.venv\Scripts\python.exe`。
+[requirements.txt](requirements.txt) 固定三项直接依赖的版本。安装命令另行指定 PyTorch 的 CUDA 12.6 软件源和构建号，避免已有同版本的 CPU 构建被视为满足要求。若 PowerShell 限制激活脚本，可跳过最后一行，将后续命令开头的 `python` 替换为 `.\.venv\Scripts\python.exe`。
 
-`requirements.txt` 指定 PyTorch 版本，实际安装的构建类型取决于平台和软件源。若 `torch.version.cuda` 返回 `None`，当前 PyTorch 构建不支持 CUDA。GPU 训练需采用与本机驱动兼容的 CUDA 构建。
+#### GPU 验证
+
+在选定环境中依次执行版本检查和实际的 GPU 矩阵乘法。第二条命令显式指定 `cuda`，设备不可用时会报错。
+
+```powershell
+python -c "import sys, torch, numpy, matplotlib; print(sys.executable); print(torch.__version__, numpy.__version__, matplotlib.__version__); print(torch.version.cuda, torch.cuda.is_available())"
+python -c "import torch; x=torch.ones((32,32), device='cuda'); print(torch.cuda.get_device_name(0), x.device, (x@x)[0,0].item())"
+```
+
+参考环境中，第一条命令的版本输出为 `2.11.0+cu126 2.4.6 3.10.8` 和 `12.6 True`，第二条输出显卡名称、`cuda:0` 和 `32.0`。随后可运行 `python main.py --quick --experiment single_4 --device cuda` 验证训练、评估和绘图全流程。输出仅写入 `quick_results/single_4/`。
+
+| 现象 | 排查方式 |
+|---|---|
+| `nvidia-smi` 无法识别 GPU | 检查 NVIDIA 显卡及驱动能否被当前系统或运行环境访问 |
+| `torch.version.cuda` 为 `None` | 核对 `sys.executable` 所指的环境，再按上节命令安装指定 CUDA 构建 |
+| CUDA 版本有值但可用性为 `False` | 核对驱动与所选构建的兼容性、设备可见性及矩阵乘法的报错信息 |
+| 终端可以运行，IDE 中无法使用 GPU | 将 IDE 的 Python 解释器设为验证通过的 `sys.executable` 路径 |
+
+主实验指定 `--device cuda` 可禁止自动回退至 CPU。扩展实验的训练与接收机仿真直接使用 CUDA。仅重绘图表时可使用 `python main.py --mode plot` 或扩展模块的 `--plot`，无需 GPU。
 
 ### 计算设备与运行记录
 
@@ -98,7 +137,7 @@ uv pip install --python .\.venv\Scripts\python.exe -r requirements.txt
 
 ## 运行指南
 
-[main.py](main.py) 是项目的统一入口。`--experiment` 指定实验范围，`--mode` 指定起始阶段。完整选项可通过 `python main.py --help` 查询。
+[main.py](main.py) 是主实验入口。`--experiment` 指定实验范围，`--mode` 指定起始阶段。完整选项可通过 `python main.py --help` 查询。
 
 > **结果覆盖范围**  
 > 默认命令 `python main.py` 将重新初始化并训练全部八组模型，覆盖 `results/` 中的同名文件。首次验证运行环境建议使用 `python main.py --quick --device cuda`。如需对比多次正式训练的结果，应提前备份对应实验目录。
@@ -121,15 +160,15 @@ uv pip install --python .\.venv\Scripts\python.exe -r requirements.txt
 | 参数值 | 实验范围 | 对比内容 |
 |---|---|---|
 | `all` | 全部八组 | 单用户与双用户的全部实验及综合图表 |
-| `single` | 四组单用户 | 消息数与功率约束对星座及 BLER 的影响 |
+| `single` | 四组单用户 | 消息数对星座及 BLER 的影响 |
 | `dual` | 四组双用户 | 同时传输与分时传输的性能差异 |
 | `single_4` | 4 种消息 | 学习所得四点星座与 4-QAM 的几何关系 |
 | `single_16` | 16 种消息，平均功率 | 平均功率 AE 与 16-QAM 的性能比较 |
 | `single_64` | 64 种消息 | 高阶星座的点间距与传输性能 |
-| `single_16_fixed` | 16 种消息，固定能量 | 等半径约束对星座排布和 BLER 的影响 |
+| `single_256` | 256 种消息 | 高阶密集星座与 256-QAM 的性能比较 |
 | `dual_1_1` | 每用户 1 个复时隙、1 bit | 两用户信号方向的正交性 |
 | `dual_2_2` | 每用户 2 个复时隙、2 bit | 码字在两个时隙中的信号分布 |
-| `dual_4_4` | 每用户 4 个复时隙、4 bit | 速率不变时增加码字长度的影响 |
+| `dual_4_4` | 每用户 4 个复时隙、4 bit | 相同传输速率下，不同码字长度配置的通信性能比较 |
 | `dual_4_8` | 每用户 4 个复时隙、8 bit | 每用户速率加倍后的 AE 与 TS 性能 |
 
 ### 运行模式与文件读写
@@ -138,7 +177,7 @@ uv pip install --python .\.venv\Scripts\python.exe -r requirements.txt
 
 | 模式 | 输入 | 更新内容 | 保留内容 |
 |---|---|---|---|
-| `all` | 项目源码、运行依赖及 [config.py](config.py) 中的预设参数 | 重新训练并保存模型、配置、3 份 CSV 和 3 张 PNG | 未选中的实验目录 |
+| `all` | 项目源码、运行依赖及 [config.py](config.py) 中的预设参数 | 重新训练并保存模型、配置、3 份 CSV 和 3 张 PNG，多时隙组另存检查点 | 未选中的实验目录 |
 | `evaluate` | `model.pt`、`config.json`，绘制损失图还需 `training.csv` | 重新生成测试样本，更新 `bler.csv`、`constellation.csv`、配置中的评估信息及 3 张 PNG | 模型权重、训练历史 |
 | `plot` | `config.json`、`training.csv`、`constellation.csv`、`bler.csv` | 仅重绘 PNG，适合调整配色、标注或排版 | 权重、配置、全部 CSV |
 
@@ -166,10 +205,10 @@ python main.py --quick --experiment single_16 --device cuda
 
 | 命令 | 执行范围及输出 |
 |---|---|
-| `python main.py --device cuda` | 在 GPU 上重新训练并评估八组模型，生成 24 张分实验图和 5 张综合图 |
-| `python main.py --experiment single --device cuda` | 训练四组单用户实验，更新对应结果及 3 张单用户综合图 |
+| `python main.py --device cuda` | 在 GPU 上重新训练并评估八组模型，生成 24 张分实验图和 4 张综合图 |
+| `python main.py --experiment single --device cuda` | 训练四组单用户实验，更新对应结果及 2 张单用户综合图 |
 | `python main.py --experiment dual --device cuda` | 训练四组双用户实验，更新对应结果及 2 张双用户综合图 |
-| `python main.py --experiment dual_4_8 --device cuda` | 仅训练并评估 `dual_4_8`，更新该组的权重、配置、数据和 3 张图 |
+| `python main.py --experiment dual_4_8 --device cuda` | 仅训练并评估 `dual_4_8`，更新该组的权重、检查点、配置、数据和 3 张图 |
 | `python main.py --experiment single_16 --seed 123 --device cuda` | 训练种子为 123，测试种子为 124。输出仍写入 `results/single_16/`，目录名不含种子 |
 | `python main.py --experiment single_4 --device cpu` | 在 CPU 上按正式规模运行 `single_4` |
 
@@ -179,9 +218,9 @@ python main.py --quick --experiment single_16 --device cuda
 |---|---|
 | `python main.py --mode evaluate --device cuda` | 加载八组权重及其配置，在 GPU 上重新评估并更新全部图表 |
 | `python main.py --mode evaluate --experiment dual_4_4 --device cuda` | 仅复测 `dual_4_4`，保留训练记录和权重，适用于核对同一模型的错误计数 |
-| `python main.py --mode plot` | 从八组已有 CSV 和配置重绘全部 29 张图，不加载模型 |
+| `python main.py --mode plot` | 从八组已有 CSV 和配置重绘全部 28 张图，不加载模型 |
 | `python main.py --mode plot --experiment dual` | 重绘四组双用户实验的 12 张图和 2 张综合图 |
-| `python main.py --mode plot --experiment single_16_fixed` | 仅重绘固定能量实验的星座图、损失图和 BLER 图 |
+| `python main.py --mode plot --experiment single_256` | 仅重绘 256 点单用户实验的星座图、损失图和 BLER 图 |
 | `python main.py --quick --mode evaluate --experiment single_16 --device cuda` | 加载快速试运行的权重，按快速配置复测，正式结果保持不变 |
 
 #### 单组更新与综合图同步
@@ -192,6 +231,18 @@ python main.py --quick --experiment single_16 --device cuda
 python main.py --experiment dual_4_8 --device cuda
 python main.py --mode plot --experiment dual
 ```
+
+#### 独立扩展实验
+
+在项目根目录执行下列命令。主实验与扩展实验使用独立入口。扩展实验读取 `results/` 中的正式结果，所有输出均写入 `results/experiments/`。从空目录复现时，请先执行 `python main.py --device cuda`。
+
+| 命令 | 执行范围及输出 |
+|---|---|
+| `python -m experiments` | 依次运行固定能量、SNR 和 PCA 三项扩展实验，三项彼此独立，接收机对照仅使用主模型 |
+| `python -m experiments fixed_energy pca` | 仅运行指定的两项。名称可单独使用，也可用空格组合 |
+| `python -m experiments --plot` | 依据已有数据更新全部扩展图表及对照汇总，无需训练或信道仿真 |
+
+分项命令、单次策略试验、输入文件及覆盖范围见[扩展实验运行说明](experiments/README.md#运行方式与输出)。主实验不接受调度参数，也不会自动刷新扩展结果。
 
 ## 实验设计与参数配置
 
@@ -211,7 +262,7 @@ python main.py --mode plot --experiment dual
 
 #### 单用户命名规则
 
-`single_M` 中的 $M$ 表示消息数。例如，`single_16` 每条消息携带 $\log_2 16=4$ bit，编码器将其映射为一个二维星座点。接收机根据带噪的 I、Q 分量，从 16 个候选编号中选择估计值。`single_16_fixed` 保持相同的 $n$ 和 $k$，仅改变发射能量约束。
+`single_M` 中的 $M$ 表示消息数。例如，`single_16` 每条消息携带 $\log_2 16=4$ bit，编码器将其映射为一个二维星座点。接收机根据带噪的 I、Q 分量，从 16 个候选编号中选择估计值。`single_256` 每条消息携带 8 bit，同样只占用一个复时隙。
 
 #### 双用户命名规则
 
@@ -228,7 +279,7 @@ python main.py --mode plot --experiment dual
 | `single_4` | 1 | 2 | 4 | 2 | 2 | 7 dB | 1,200 | 1 个 4-QAM 符号 |
 | `single_16` | 1 | 4 | 16 | 2 | 4 | 7 dB | 3,000 | 1 个 16-QAM 符号 |
 | `single_64` | 1 | 6 | 64 | 2 | 6 | 12 dB | 6,000 | 1 个 64-QAM 符号 |
-| `single_16_fixed` | 1 | 4 | 16 | 2 | 4 | 7 dB | 3,000 | 1 个 16-QAM 符号 |
+| `single_256` | 1 | 8 | 256 | 2 | 8 | 17 dB | 9,000 | 1 个 256-QAM 符号 |
 | `dual_1_1` | 1 | 1 | 2 | 2 | 1 | 7 dB | 1,500 | TS，每两条消息合发 1 个 4-QAM 符号 |
 | `dual_2_2` | 2 | 2 | 4 | 4 | 1 | 7 dB | 2,000 | TS，1 个 4-QAM 符号 |
 | `dual_4_4` | 4 | 4 | 16 | 8 | 1 | 7 dB | 4,000 | TS，2 个 4-QAM 符号 |
@@ -250,7 +301,7 @@ python main.py --mode plot --experiment dual
 
 #### 噪声方差与功率归一化
 
-每个用户每个复时隙的平均发送能量为 1。令 $g=10^{(E_b/N_0)_{\mathrm{dB}}/10}$，则每比特能量为 $1/R$。I、Q 各自的噪声方差和标准差为
+对消息和复时隙取平均后，每个用户的平均符号能量为 1。令 $g=10^{(E_b/N_0)_{\mathrm{dB}}/10}$，则每比特能量为 $1/R$。I、Q 各自的噪声方差和标准差为
 
 $$
 \sigma^2=\frac{1}{2Rg},\qquad \sigma=\sqrt{\frac{1}{2Rg}}.
@@ -286,9 +337,9 @@ AE 为每个用户提供 256 条长度为 4 的复数码字。TS 采用两个 16
 | `users` | 1 或 2 | 决定模型数量和信道类型，当前仅支持这两种场景 |
 | `n`、`k` | 见八组配置 | 决定码字维度、类别数、速率及基线。改动后需重新训练，旧权重可能不匹配 |
 | `steps` | 1,200 至 9,000 | 优化器更新次数。每步在线生成新样本，无固定数据集轮次 |
-| `train_db` | 通常为 7，`single_64` 为 12，`dual_4_8` 为 10 | 只控制训练噪声强度，评估范围由 `start_db` 和 `stop_db` 控制 |
-| `fixed_energy` | 仅 `single_16_fixed` 为 `True` | `True` 对每个码字单独归一化，`False` 对整个码本统一缩放 |
-| `batch_size` | 通常为 1,024，`dual_4_8` 为 2,048 | 每步每用户的训练消息数。减小可降低训练显存需求 |
+| `train_db` | 通常为 7，`single_64` 为 12，`single_256` 为 17，`dual_4_8` 为 10 | 只控制训练噪声强度，评估范围由 `start_db` 和 `stop_db` 控制 |
+| `fixed_energy` | 主实验为 `False` | 主实验统一缩放整个码本。扩展实验 `fixed_energy` 将其设为 `True`，对每条码字分别归一化 |
+| `batch_size` | 通常为 1,024，`single_256`、`dual_4_8` 为 2,048 | 每步每用户的训练消息数。减小可降低训练显存需求 |
 | `learning_rate` | 0.003 | Adam 初始学习率，随训练进度按余弦曲线降到接近初值的 10% |
 
 程序根据 $M=2^k$ 和 $R=k/n$ 自动计算 `messages` 与 `rate`。单组参数可在 `EXPERIMENTS` 的对应条目中调整。例如，下列配置将 `single_16` 的训练步数设为 5,000，初始学习率设为 0.001。
@@ -306,7 +357,7 @@ AE 为每个用户提供 256 条长度为 4 的复数码字。TS 采用两个 16
 | `Experiment.steps` | 按实验配置 | 100 | 训练更新次数 |
 | `Experiment.batch_size` | 1,024 或 2,048 | 256 | 每步每用户的训练样本数 |
 | `Evaluation.start_db` | −2 | 0 | 测试起点，包含该点 |
-| `Evaluation.stop_db` | 14 | 4 | 测试终点，包含该点，间隔 1 dB |
+| `Evaluation.stop_db` | 14，`single_256` 为 22 | 4 | 测试终点，包含该点，间隔 1 dB |
 | `Evaluation.batch_size` | 32,768 | 2,048 | 每批每用户的测试块数，末批按剩余配额调整 |
 | `Evaluation.min_blocks` | 131,072 | 2,048 | 每个信噪比、每用户的最低测试块数 |
 | `Evaluation.min_errors` | 300 | 50 | 达到最低块数后，各用户的 AE 和基线分别需累计的最少错误数 |
@@ -319,10 +370,10 @@ AE 为每个用户提供 256 条长度为 4 的复数码字。TS 采用两个 16
 #### 配置生效范围与复现条件
 
 - **重新训练**　`--mode all` 从 `config.py` 读取预设值。网络结构、功率约束或训练参数发生变化后，需重新训练模型。
-- **模型复测**　`--mode evaluate` 从实验目录的 `config.json` 读取 `experiment`、`evaluation` 和 `seed`。若仅需将测试上限扩展至 16 dB，可将该文件中 `evaluation.stop_db` 设为 16，再对该组执行复测。
+- **模型复测**　`--mode evaluate` 从实验目录的 `config.json` 读取 `experiment`、`evaluation` 和 `seed`。若仅需将 `single_64` 的测试上限扩展至 16 dB，可将该文件中 `evaluation.stop_db` 设为 16，再对该组执行复测。
 - **随机性控制**　各组独立重置种子，随项目提供的结果采用训练种子 42、测试种子 43。复现时应保持软件版本、设备、模型配置与采样条件一致。跨设备或跨版本训练可能产生不同的星座方向和错误计数。
 
-#### 扩展实验的适用条件
+#### 新增主实验配置的适用条件
 
 现有单用户基线按每条消息发送 1 个方形 QAM 符号实现。双用户基线要求每个活跃符号的比特数 $2k/n$ 为正偶数。除 `dual_1_1` 采用跨消息配对外，每条消息均需对应整数个 QAM 符号。对于 `dual_1_1`，每个测试批次的消息数均须为偶数，包括最后一批。
 
@@ -330,16 +381,15 @@ AE 为每个用户提供 256 条长度为 4 的复数码字。TS 采用两个 16
 
 ## 实验结果与数据说明
 
-八组实验共提供 24 张分实验图和 5 张综合图，均为 300 dpi 的 PNG 文件。[plot.py](plot.py) 采用 Matplotlib 的 Agg 后端，直接将图表保存至实验子目录及 `figures/`，不弹出交互窗口。程序在终端末尾输出 `Results:` 及结果目录路径。
+八组实验共提供 24 张分实验图和 4 张综合图，均为 300 dpi 的 PNG 文件。[plot.py](plot.py) 采用 Matplotlib 的 Agg 后端，直接将图表保存至实验子目录及 `figures/`，不弹出交互窗口。程序在终端末尾输出 `Results:` 及结果目录路径。
 
 ### 综合图表
 
 | 图表 | 比较对象 | 图例与分析要点 |
 |---|---|---|
-| [single_constellations.png](results/figures/single_constellations.png) | 消息数与能量约束 | 左上、右上、左下分别为 4、16、64 种消息的平均功率实验。右下为 16 种消息的固定能量实验。右侧两图体现能量约束对星座半径分布的影响 |
-| [single_bler.png](results/figures/single_bler.png) | 三种消息数下的 AE 与 QAM | 同色曲线对应相同的消息数和速率。圆点实线表示平均功率 AE，方块虚线表示 QAM |
-| [normalization_comparison.png](results/figures/normalization_comparison.png) | 16 种消息下的两种归一化方式与 16-QAM | 蓝线表示平均功率 AE，红线表示固定能量 AE，绿色虚线表示 16-QAM。该图反映相同信息量下能量约束对 BLER 的影响 |
-| [dual_constellations.png](results/figures/dual_constellations.png) | 两用户的信号分布 | 每幅子图仅展示对应配置的**第一个复数符号**。蓝点和红叉分别代表用户 1 和用户 2。完整时隙投影见分组实验图表 |
+| [single_constellations.png](results/figures/single_constellations.png) | 四种消息数下的星座分布 | 从左至右、从上至下依次为 4、16、64、256 点。各子图同时展示 AE 与同阶 QAM |
+| [single_bler.png](results/figures/single_bler.png) | 四种消息数下的 AE 与 QAM | 同色曲线对应相同的消息数和速率。圆点实线表示 AE，方块虚线表示 QAM。256 点配置的测试范围延长至 22 dB |
+| [dual_constellations.png](results/figures/dual_constellations.png) | 四种配置的逐时隙 I/Q 投影 | 第一行展示 $(1,1)$ 和 $(2,2)$，第二、三行分别展示 $(4,4)$ 和 $(4,8)$。共 11 幅子图，每幅对应一个复时隙。蓝点和红叉分别代表用户 1 和用户 2 |
 | [dual_bler.png](results/figures/dual_bler.png) | 四组双用户配置下的 AE 与 TS | 同色曲线对应相同的 $(n,k)$。实线表示 AE 平均 BLER，虚线表示 TS 平均 BLER |
 
 ### 分组实验图表
@@ -351,11 +401,21 @@ AE 为每个用户提供 256 条长度为 4 的复数码字。TS 采用两个 16
 | `single_4` | [4 点](results/single_4/constellation.png) | [损失](results/single_4/loss.png) | [BLER](results/single_4/bler.png) | 四个星座点近似构成旋转后的正方形，AE 与 4-QAM 的性能接近 |
 | `single_16` | [16 点](results/single_16/constellation.png) | [损失](results/single_16/loss.png) | [BLER](results/single_16/bler.png) | 星座点分布在不同半径上，训练损失在初期快速下降，后期趋于稳定 |
 | `single_64` | [64 点](results/single_64/constellation.png) | [损失](results/single_64/loss.png) | [BLER](results/single_64/bler.png) | 相同平均功率下的星座点更加密集。8 至 12 dB 区间内，AE 的 BLER 低于 64-QAM |
-| `single_16_fixed` | [单位圆](results/single_16_fixed/constellation.png) | [损失](results/single_16_fixed/loss.png) | [BLER](results/single_16_fixed/bler.png) | 16 个星座点位于同一圆周上，邻点间距受限。8 dB 时 BLER 高于平均功率配置 |
+| `single_256` | [256 点](results/single_256/constellation.png) | [损失](results/single_256/loss.png) | [BLER](results/single_256/bler.png) | 19 dB 时，AE 与 256-QAM 的 BLER 分别约为 0.949% 和 1.170% |
 | `dual_1_1` | [1 个时隙](results/dual_1_1/constellation.png) | [损失](results/dual_1_1/loss.png) | [BLER](results/dual_1_1/bler.png) | 两用户各自的两点连线近似正交，两个用户的 BLER 接近 |
 | `dual_2_2` | [2 个时隙](results/dual_2_2/constellation.png) | [损失](results/dual_2_2/loss.png) | [BLER](results/dual_2_2/bler.png) | 两个时隙的星座投影不同，AE 与 TS 的平均 BLER 曲线接近 |
 | `dual_4_4` | [4 个时隙](results/dual_4_4/constellation.png) | [损失](results/dual_4_4/loss.png) | [BLER](results/dual_4_4/bler.png) | 两个用户的星座沿不同方向展开。7 至 8 dB 时，AE 平均 BLER 低于 TS |
 | `dual_4_8` | [4 个时隙](results/dual_4_8/constellation.png) | [损失](results/dual_4_8/loss.png) | [BLER](results/dual_4_8/bler.png) | 每用户具有 256 条码字，单时隙投影较密集。11 至 13 dB 时，AE 平均 BLER 低于 TS |
+
+### 扩展实验概览
+
+| 扩展实验 | 核心问题与观测结果 | 主要图表 |
+|---|---|---|
+| [固定能量](experiments/README.md#固定能量对照) | 每条码字的能量均固定为 $n$ 时，单时隙星座只能分布在单位圆上。`single_16` 在 8 dB 时的 BLER 从 3.10% 升至 16.61% | [单用户](results/experiments/fixed_energy/figures/single_comparison.png) · [双用户](results/experiments/fixed_energy/figures/dual_comparison.png) |
+| [训练信噪比](experiments/README.md#信噪比调度对照) | 八组平均功率模型采用五种训练策略，共 130 次训练。部分策略降低了区间平均 BLER，但未在各组低误块率门限下取得一致增益 | [增益热图](results/experiments/snr/gain.png) · [相对 BLER](results/experiments/snr/relative_bler.png) |
+| [码字 PCA](experiments/README.md#码字主成分分析) | 三组多时隙模型均在各时隙同时发射，最终主子空间最小夹角为 88.89° 至 89.69°。检查点曲线展示近似正交结构的形成过程 | [正交性演化](results/experiments/pca/orthogonality.png) · [接收机对照](results/experiments/pca/receivers.png) |
+
+主实验的星座图按复时隙展示 I/Q 坐标。扩展实验将同一消息的所有时隙合并成一条码字，分别给出 [dual_2_2](results/experiments/pca/dual_2_2_pca.png)、[dual_4_4](results/experiments/pca/dual_4_4_pca.png)、[dual_4_8](results/experiments/pca/dual_4_8_pca.png) 的共同坐标投影。计算方法、指标含义与数值分析见[扩展实验说明](experiments/README.md)。
 
 ### 性能指标与图表解读
 
@@ -377,6 +437,22 @@ AE 为每个用户提供 256 条长度为 4 的复数码字。TS 采用两个 16
 - **相同目标 BLER 下的性能增益**　以 `dual_4_8` 为例，在相邻采样点之间对 $\log_{10}(\mathrm{BLER})$ 进行线性插值。达到 $10^{-3}$ 的 BLER 时，AE 和 TS 所需的 $E_b/N_0$ 分别约为 11.18 dB 和 12.04 dB，估计增益约为 0.86 dB。
 - **有限样本的影响**　零错误点在 CSV 中保留为 0，在对数图中省略。有限样本下未观测到错误不能证明真实错误率为零。高信噪比下的微小差异应结合测试块数和错误计数判断。
 
+#### 零错误点与测试样本量
+
+以 [single_4 的逐点计数](results/single_4/bler.csv)为例，10 dB 时在 1,000,000 块中观测到 6 个 AE 错误块，11 dB 时同样的样本量下未观测到错误。对数纵轴无法表示 0，因此曲线止于最后一个非零点。零错误无需填充人为设定的极小值。
+
+若单用户各块独立、错误概率恒为 $p$，在预定的 $N$ 块内出现零次错误的概率为 $(1-p)^N$。令该概率为 0.05，可以得到零错误时的单侧 95% 置信上限
+
+$$
+p_{\mathrm{upper}}=1-0.05^{1/N}\approx 3/N.
+$$
+
+因此，单用户 100 万块零错误对应的上限约为 $3\times10^{-6}$。双用户共享叠加信号，同一时隙的两次判决可能相关。应优先按用户分别估计上限，不能直接将 `mean` 行视为双倍数量的独立试验。
+
+样本量应根据目标 BLER 和期望错误数确定。估计 $10^{-3}$ 附近的性能时，约 30 万块即可期望观测到 300 个错误。若目标为 $10^{-5}$，达到相同的期望错误数约需 3,000 万块。只需比较 1% 或 0.1% 门限时，优先检查门限附近的实际错误计数，无需为消除所有零值而增加整条曲线的测试量。
+
+若仅需加测指定区间，可在对应实验的 `config.json` 中修改 `evaluation.start_db`、`evaluation.stop_db` 和 `evaluation.max_blocks`，随后运行 `python main.py --mode evaluate --experiment single_4 --device cuda`（以 `single_4` 为例）。该命令保留权重，**覆盖该组评估文件及曲线**，不会自动将新旧区间拼接。
+
 ### 结果文件与数据字段
 
 #### 实验配置与模型权重
@@ -386,6 +462,8 @@ AE 为每个用户提供 256 条长度为 4 的复数码字。TS 采用两个 16
 CUDA 训练额外记录显卡型号 `gpu`、CUDA 版本 `cuda` 和峰值显存 `train_peak_mib`。峰值显存以 MiB 为单位，统计训练期间 PyTorch 为张量分配的显存，统计范围与任务管理器中的整卡显存占用不同。
 
 `model.pt` 保存各用户编码器和解码器的参数与缓冲区。复测时，程序依据同组配置重建网络并加载权重。权重文件未保存优化器状态，当前入口不支持从中断位置继续训练。
+
+`dual_2_2`、`dual_4_4` 和 `dual_4_8` 还各自保存一份 `checkpoints.pt`。文件以已完成的更新步数为键，保存两用户网络的权重快照。记录时点包括初始化（第 0 步）、第 1、5、10、25、50、100、200 步和每完成 10% 训练时的状态，重复步数只保存一次。正式配置分别产生 17、18、18 个检查点。复测和重绘均保留这些文件。
 
 #### 训练记录
 

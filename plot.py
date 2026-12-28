@@ -37,7 +37,8 @@ def save(fig, path: Path) -> None:
 
 def title(cfg: Experiment) -> str:
     if cfg.users == 2:
-        return f"Two users   (n, k) = ({cfg.n}, {cfg.k})"
+        suffix = "   /   fixed energy" if cfg.fixed_energy else ""
+        return f"Two users   (n, k) = ({cfg.n}, {cfg.k}){suffix}"
     power = "fixed energy" if cfg.fixed_energy else "average power"
     return f"{cfg.messages} messages   /   {power}"
 
@@ -116,35 +117,47 @@ def plot_summary(root, group, experiments):
     dual = group == "dual"
     fig, ax = plt.subplots(figsize=(7.5, 5), layout="constrained")
     for color, (name, (cfg, data)) in zip(COLORS, experiments.items()):
-        if cfg.fixed_energy:
-            continue
         if dual:
             data = data[data["user"] == "mean"]
         suffix = f"({cfg.n}, {cfg.k})" if dual else f"{cfg.messages}"
         ref = f"TS {suffix}" if dual else f"{suffix}-QAM"
         curve(ax, data, "ae_bler", f"AE {suffix}", color)
         curve(ax, data, "baseline_bler", ref, color, "--", "s")
-    finish_bler(fig, ax, folder / f"{group}_bler.png",
-                "Two users   /   mean BLER" if dual else "Single user   /   average power")
+    fixed = next(iter(experiments.values()))[0].fixed_energy
+    power = "fixed energy" if fixed else "average power"
+    heading = "Two users   /   mean BLER" if dual else "Single user"
+    finish_bler(fig, ax, folder / f"{group}_bler.png", f"{heading}   /   {power}")
+
+    if dual:
+        plot_dual_constellations(root, experiments, folder / "dual_constellations.png")
+        return
 
     fig, axes = plt.subplots(2, 2, figsize=(8, 8), layout="constrained")
     for ax, (name, (cfg, _)) in zip(axes.flat, experiments.items()):
         scatter(ax, read(root / name, "constellation.csv"), cfg, 1)
         ax.set_title(title(cfg), fontsize=11)
-    if dual:
-        fig.suptitle("First complex symbol of each codeword", color=INK, weight="bold")
     fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="outside lower center", ncol=2)
-    if not dual:
-        fig.legends[0].get_texts()[0].set_text("QAM")
-    save(fig, folder / f"{group}_constellations.png")
+    fig.legends[0].get_texts()[0].set_text("QAM")
+    save(fig, folder / "single_constellations.png")
 
-    if not dual:
-        fig, ax = plt.subplots(figsize=(6.5, 4.5), layout="constrained")
-        average = experiments["single_16"][1]
-        curve(ax, average, "ae_bler", "AE average power", BLUE)
-        curve(ax, experiments["single_16_fixed"][1], "ae_bler", "AE fixed energy", RED)
-        curve(ax, average, "baseline_bler", "16-QAM", GREEN, "--", "s")
-        finish_bler(fig, ax, folder / "normalization_comparison.png", "Effect of normalization   /   16 messages")
+
+def plot_dual_constellations(root, experiments, path):
+    """首行展示 (1,1) 和 (2,2)，后两行分别展示两个四时隙配置。"""
+    fig = plt.figure(figsize=(12, 9.6), layout="constrained")
+    grid = fig.add_gridspec(3, 8)
+    for (name, (cfg, _)), (row, start) in zip(experiments.items(), [(0, 1), (0, 3), (1, 0), (2, 0)]):
+        data = read(root / name, "constellation.csv")
+        limit = max(1.45, 1.12 * max(abs(data["i"]).max(), abs(data["q"]).max()))
+        for j in range(cfg.n):
+            col = start + 2 * j
+            ax = fig.add_subplot(grid[row, col:col + 2])
+            scatter(ax, data, cfg, j + 1)
+            ax.set(xlim=(-limit, limit), ylim=(-limit, limit), xlabel="", ylabel="")
+            ax.set_title(f"({cfg.n}, {cfg.k})    /    Symbol {j + 1}", fontsize=10)
+    fig.supxlabel("In-phase", fontsize=11)
+    fig.supylabel("Quadrature", fontsize=11)
+    fig.legend(*ax.get_legend_handles_labels(), loc="outside upper center", ncol=2)
+    save(fig, path)
 
 
 def plot_results(root: Path, names: list[str]) -> None:

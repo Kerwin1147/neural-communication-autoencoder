@@ -46,7 +46,7 @@ class Evaluation:
 
 
 def evaluation_for(cfg: Experiment) -> Evaluation:
-    """256-QAM 的低误块率区间超出常规扫描范围。"""
-    if cfg.users == 1 and cfg.messages == 256:
-        return Evaluation(stop_db=22)
+    """高阶单用户星座需要更高的信噪比才能覆盖 0.1% BLER 门限。"""
+    if cfg.users == 1 and cfg.messages in (64, 256):
+        return Evaluation(stop_db=18 if cfg.messages == 64 else 22)
     return Evaluation()

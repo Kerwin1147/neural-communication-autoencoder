@@ -18,7 +18,7 @@
   "train_peak_mib": 18.99,
   "evaluation": {
     "start_db": -2,
-    "stop_db": 14,
+    "stop_db": 18,
     "batch_size": 32768,
     "min_errors": 300,
     "min_blocks": 131072,

@@ -20,9 +20,15 @@ SCHEDULES = ("fixed", "rise", "fall", "uniform", "triangular")
 BLOCKS = 262_144
 
 
-def test_range(cfg):
-    # 固定测试长度，避免不同策略提前停止。仅为低 BLER 插值增加两个测试点。
-    return Evaluation(stop_db=evaluation_for(cfg).stop_db + 2, min_blocks=BLOCKS, max_blocks=BLOCKS)
+def study_range(cfg: Experiment) -> Evaluation:
+    """训练采样、区间均值和相对 BLER 曲线共用的信噪比范围。"""
+    return Evaluation(stop_db=22 if cfg.users == 1 and cfg.messages == 256 else 14)
+
+
+def test_range(cfg: Experiment) -> Evaluation:
+    # 额外的高信噪比点只用于门限插值，所有策略使用相同测试长度。
+    stop = evaluation_for(cfg).stop_db + 2
+    return Evaluation(stop_db=stop, min_blocks=BLOCKS, max_blocks=BLOCKS)
 
 
 def comparisons():
@@ -35,7 +41,7 @@ def comparisons():
 def training_db(cfg: Experiment, policy: str, seed: int):
     """每个批次共用一个信噪比。独立随机源避免改变 PyTorch 的消息及噪声序列。"""
     rng = Random(seed)
-    bounds = evaluation_for(cfg)
+    bounds = study_range(cfg)
     for step in range(cfg.steps):
         if policy == "uniform":
             yield rng.uniform(bounds.start_db, bounds.stop_db)
@@ -82,8 +88,8 @@ def summarize(rows):
 
     summary = []
     for name, seed in comparisons():
-        # 仅对正式评估区间的整数 dB 点等权平均，扩展点仅供阈值插值使用。
-        limits = evaluation_for(EXPERIMENTS[name])
+        # 仅对采样区间内的整数 dB 点等权平均，扩展点仅供门限插值使用。
+        limits = study_range(EXPERIMENTS[name])
         averages = {
             p: mean(b for x, b in curves[name, seed, p]
                     if limits.start_db <= x <= limits.stop_db)
@@ -109,7 +115,7 @@ def plot_ratios(curves):
         bler = np.array([[curves[name, s, p] for s in seeds] for p in SCHEDULES])
         avg = bler[:, :, :, 1].mean(axis=1)
         errors = avg[0] * BLOCKS * cfg.users * len(seeds)
-        valid = (db <= evaluation_for(cfg).stop_db) & (errors >= 100)
+        valid = (db <= study_range(cfg).stop_db) & (errors >= 100)
         ax.axhline(1, ls="--", color=INK, lw=1, label="Fixed")
         for p, values, color in zip(SCHEDULES[1:], avg[1:], COLORS):
             ax.plot(db[valid], values[valid] / avg[0, valid], ".-", color=color, label=p.title())

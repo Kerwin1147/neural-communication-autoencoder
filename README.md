@@ -357,7 +357,7 @@ AE 为每个用户提供 256 条长度为 4 的复数码字。TS 采用两个 16
 | `Experiment.steps` | 按实验配置 | 100 | 训练更新次数 |
 | `Experiment.batch_size` | 1,024 或 2,048 | 256 | 每步每用户的训练样本数 |
 | `Evaluation.start_db` | −2 | 0 | 测试起点，包含该点 |
-| `Evaluation.stop_db` | 14，`single_256` 为 22 | 4 | 测试终点，包含该点，间隔 1 dB |
+| `Evaluation.stop_db` | 14，`single_64` 为 18，`single_256` 为 22 | 4 | 测试终点，包含该点，间隔 1 dB |
 | `Evaluation.batch_size` | 32,768 | 2,048 | 每批每用户的测试块数，末批按剩余配额调整 |
 | `Evaluation.min_blocks` | 131,072 | 2,048 | 每个信噪比、每用户的最低测试块数 |
 | `Evaluation.min_errors` | 300 | 50 | 达到最低块数后，各用户的 AE 和基线分别需累计的最少错误数 |
@@ -370,7 +370,7 @@ AE 为每个用户提供 256 条长度为 4 的复数码字。TS 采用两个 16
 #### 配置生效范围与复现条件
 
 - **重新训练**　`--mode all` 从 `config.py` 读取预设值。网络结构、功率约束或训练参数发生变化后，需重新训练模型。
-- **模型复测**　`--mode evaluate` 从实验目录的 `config.json` 读取 `experiment`、`evaluation` 和 `seed`。若仅需将 `single_64` 的测试上限扩展至 16 dB，可将该文件中 `evaluation.stop_db` 设为 16，再对该组执行复测。
+- **模型复测**　`--mode evaluate` 从实验目录的 `config.json` 读取 `experiment`、`evaluation` 和 `seed`。仅调整扫描上限时，修改该文件的 `evaluation.stop_db` 后复测即可。固定能量对照和对应主实验须使用相同的测试范围。
 - **随机性控制**　各组独立重置种子，随项目提供的结果采用训练种子 42、测试种子 43。复现时应保持软件版本、设备、模型配置与采样条件一致。跨设备或跨版本训练可能产生不同的星座方向和错误计数。
 
 #### 新增主实验配置的适用条件
@@ -388,7 +388,7 @@ AE 为每个用户提供 256 条长度为 4 的复数码字。TS 采用两个 16
 | 图表 | 比较对象 | 图例与分析要点 |
 |---|---|---|
 | [single_constellations.png](results/figures/single_constellations.png) | 四种消息数下的星座分布 | 从左至右、从上至下依次为 4、16、64、256 点。各子图同时展示 AE 与同阶 QAM |
-| [single_bler.png](results/figures/single_bler.png) | 四种消息数下的 AE 与 QAM | 同色曲线对应相同的消息数和速率。圆点实线表示 AE，方块虚线表示 QAM。256 点配置的测试范围延长至 22 dB |
+| [single_bler.png](results/figures/single_bler.png) | 四种消息数下的 AE 与 QAM | 同色曲线对应相同的消息数和速率。圆点实线表示 AE，方块虚线表示 QAM。4、16 点的测试上限为 14 dB，64、256 点分别为 18、22 dB |
 | [dual_constellations.png](results/figures/dual_constellations.png) | 四种配置的逐时隙 I/Q 投影 | 第一行展示 $(1,1)$ 和 $(2,2)$，第二、三行分别展示 $(4,4)$ 和 $(4,8)$。共 11 幅子图，每幅对应一个复时隙。蓝点和红叉分别代表用户 1 和用户 2 |
 | [dual_bler.png](results/figures/dual_bler.png) | 四组双用户配置下的 AE 与 TS | 同色曲线对应相同的 $(n,k)$。实线表示 AE 平均 BLER，虚线表示 TS 平均 BLER |
 
@@ -400,7 +400,7 @@ AE 为每个用户提供 256 条长度为 4 的复数码字。TS 采用两个 16
 |---|---|---|---|---|
 | `single_4` | [4 点](results/single_4/constellation.png) | [损失](results/single_4/loss.png) | [BLER](results/single_4/bler.png) | 四个星座点近似构成旋转后的正方形，AE 与 4-QAM 的性能接近 |
 | `single_16` | [16 点](results/single_16/constellation.png) | [损失](results/single_16/loss.png) | [BLER](results/single_16/bler.png) | 星座点分布在不同半径上，训练损失在初期快速下降，后期趋于稳定 |
-| `single_64` | [64 点](results/single_64/constellation.png) | [损失](results/single_64/loss.png) | [BLER](results/single_64/bler.png) | 相同平均功率下的星座点更加密集。8 至 12 dB 区间内，AE 的 BLER 低于 64-QAM |
+| `single_64` | [64 点](results/single_64/constellation.png) | [损失](results/single_64/loss.png) | [BLER](results/single_64/bler.png) | 达到 1% 和 0.1% BLER 时，AE 相对 64-QAM 的信噪比增益分别约为 0.322 dB 和 0.313 dB |
 | `single_256` | [256 点](results/single_256/constellation.png) | [损失](results/single_256/loss.png) | [BLER](results/single_256/bler.png) | 19 dB 时，AE 与 256-QAM 的 BLER 分别约为 0.949% 和 1.170% |
 | `dual_1_1` | [1 个时隙](results/dual_1_1/constellation.png) | [损失](results/dual_1_1/loss.png) | [BLER](results/dual_1_1/bler.png) | 两用户各自的两点连线近似正交，两个用户的 BLER 接近 |
 | `dual_2_2` | [2 个时隙](results/dual_2_2/constellation.png) | [损失](results/dual_2_2/loss.png) | [BLER](results/dual_2_2/bler.png) | 两个时隙的星座投影不同，AE 与 TS 的平均 BLER 曲线接近 |

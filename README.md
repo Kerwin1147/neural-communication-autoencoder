@@ -36,6 +36,15 @@ neural-communication-autoencoder/
 ├── train.py                        单用户和双用户训练、动态损失权重
 ├── evaluate.py                     批量测试、误块统计、导出码本坐标
 ├── plot.py                         用已有数据生成单组图和综合图
+├── docs/                           课程设计报告与答辩材料
+│   ├── report/                     课程设计报告
+│   │   ├── report.md               报告正文（Markdown）
+│   │   ├── report.pdf              报告阅读版（PDF）
+│   │   └── training_loss.png       八组主实验的训练损失曲线
+│   └── presentation/               答辩幻灯片
+│       ├── index.html              可在浏览器中放映的独立网页
+│       ├── presentation.pdf        PDF 版幻灯片
+│       └── presentation.pptx       可编辑的 PowerPoint 幻灯片
 ├── experiments/                    扩展实验及独立说明
 │   ├── README.md                   复现命令、对照方法和结论
 │   ├── __init__.py                 包说明

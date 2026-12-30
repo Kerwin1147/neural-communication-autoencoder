@@ -9,7 +9,7 @@
 
 项目包含八组实验的模型权重、原始数据及性能图表。现有结果可直接查阅，无需安装运行环境。
 
-八组主实验均采用**平均功率约束和固定训练信噪比**。[三项扩展实验](#扩展实验概览)分别考察逐码字固定能量、训练信噪比策略和多时隙码字的几何结构。
+八组主实验均采用**平均功率约束和固定训练信噪比**。[四项扩展实验](#扩展实验概览)分别考察逐码字固定能量、训练信噪比策略、单用户码本几何以及双用户信号子空间与码字间距。
 
 | 章节 | 内容索引 |
 |---|---|
@@ -51,8 +51,8 @@ neural-communication-autoencoder/
 │   ├── __main__.py                 扩展实验命令行入口
 │   ├── fixed_energy.py             逐码字固定能量与平均功率对照
 │   ├── snr.py                      训练信噪比策略对照
-│   ├── pca.py                      主成分分析与检查点正交性曲线
-│   └── receivers.py                接收机对照及分时传输理论曲线
+│   ├── geometry.py                 单用户最近邻距离分布与共用距离统计
+│   └── pca.py                      双用户码本投影、正交性演化与间距分析
 └── results/                        正式结果
     ├── single_4/
     ├── single_16/                  以此为例，列出各组共有的文件
@@ -74,7 +74,8 @@ neural-communication-autoencoder/
     ├── experiments/                仅由扩展实验写入
     │   ├── fixed_energy/           八组固定能量模型及功率约束对照
     │   ├── snr/                    多种子训练策略对照数据及图表
-    │   └── pca/                    码字投影、正交性演化及接收机对照
+    │   ├── geometry/               单用户距离统计、逐消息数据及累积分布图
+    │   └── pca/                    双用户投影、正交性演化与距离统计
     └── figures/                    跨实验综合图
         ├── single_constellations.png
         ├── single_bler.png
@@ -136,7 +137,7 @@ python -c "import torch; x=torch.ones((32,32), device='cuda'); print(torch.cuda.
 | CUDA 版本有值但可用性为 `False` | 核对驱动与所选构建的兼容性、设备可见性及矩阵乘法的报错信息 |
 | 终端可以运行，IDE 中无法使用 GPU | 将 IDE 的 Python 解释器设为验证通过的 `sys.executable` 路径 |
 
-主实验指定 `--device cuda` 可禁止自动回退至 CPU。扩展实验的训练与接收机仿真直接使用 CUDA。仅重绘图表时可使用 `python main.py --mode plot` 或扩展模块的 `--plot`，无需 GPU。
+主实验指定 `--device cuda` 可禁止自动回退至 CPU。扩展实验中，固定能量和 SNR 对照的训练与评估、PCA 的检查点推理使用 CUDA。单用户码本几何分析无需 GPU。仅重绘图表时可使用 `python main.py --mode plot` 或扩展模块的 `--plot`，无需 GPU。
 
 ### 计算设备与运行记录
 
@@ -150,6 +151,8 @@ python -c "import torch; x=torch.ones((32,32), device='cuda'); print(torch.cuda.
 
 > **结果覆盖范围**  
 > 默认命令 `python main.py` 将重新初始化并训练全部八组模型，覆盖 `results/` 中的同名文件。首次验证运行环境建议使用 `python main.py --quick --device cuda`。如需对比多次正式训练的结果，应提前备份对应实验目录。
+
+**报告与答辩材料的同步**　[报告正文](docs/report/report.md)的图 2 至图 10 直接引用 `results/` 中的图片，重新生成同名图片后，打开正文即可看到新图。图 1 的训练损失汇总图、正文数值和表格不会自动更新。若采用新结果，需同步核对这些内容、实验结论及[答辩幻灯片](docs/presentation/index.html)中的图表和文字，再更新报告 PDF、幻灯片 PDF 和 PowerPoint 文件。
 
 ### 命令行参数
 
@@ -243,11 +246,14 @@ python main.py --mode plot --experiment dual
 
 #### 独立扩展实验
 
-在项目根目录执行下列命令。主实验与扩展实验使用独立入口。扩展实验读取 `results/` 中的正式结果，所有输出均写入 `results/experiments/`。从空目录复现时，请先执行 `python main.py --device cuda`。
+在项目根目录执行下列命令。主实验与扩展实验使用独立入口。扩展实验按需读取 `results/` 中的正式结果，所有输出均写入 `results/experiments/`。从空目录复现时，请先执行 `python main.py --device cuda`。
 
 | 命令 | 执行范围及输出 |
 |---|---|
-| `python -m experiments` | 依次运行固定能量、SNR 和 PCA 三项扩展实验，三项彼此独立，接收机对照仅使用主模型 |
+| `python -m experiments` | 依次运行固定能量、SNR、单用户码本几何和双用户 PCA 四项独立实验 |
+| `python -m experiments geometry` | 从四组单用户码本计算最近邻距离，绘制与同阶 QAM 的累积分布对比图 |
+| `python -m experiments pca` | 分析三组多时隙双用户码本及其训练检查点，比较投影码本与 TS 的间距 |
+| `python -m experiments geometry pca` | 连续执行两项码本分析，无需重新训练或测试 BLER |
 | `python -m experiments fixed_energy pca` | 仅运行指定的两项。名称可单独使用，也可用空格组合 |
 | `python -m experiments --plot` | 依据已有数据更新全部扩展图表及对照汇总，无需训练或信道仿真 |
 
@@ -379,7 +385,8 @@ AE 为每个用户提供 256 条长度为 4 的复数码字。TS 采用两个 16
 #### 配置生效范围与复现条件
 
 - **重新训练**　`--mode all` 从 `config.py` 读取预设值。网络结构、功率约束或训练参数发生变化后，需重新训练模型。
-- **模型复测**　`--mode evaluate` 从实验目录的 `config.json` 读取 `experiment`、`evaluation` 和 `seed`。仅调整扫描上限时，修改该文件的 `evaluation.stop_db` 后复测即可。固定能量对照和对应主实验须使用相同的测试范围。
+- **模型复测**　`--mode evaluate` 从实验目录的 `config.json` 读取 `experiment`、`evaluation` 和 `seed`。仅调整扫描上限时，修改 `evaluation.stop_db` 后复测即可，无需重新训练。
+- **固定能量对照**　运行或重绘 `fixed_energy` 时，程序逐组检查八组主实验的 `experiment` 和 `evaluation` 是否与 [config.py](config.py) 中的预设完全一致。更改扫描范围、批大小或采样停止条件都会使校验失败。运行全部扩展实验时也会执行这项检查。
 - **随机性控制**　各组独立重置种子，随项目提供的结果采用训练种子 42、测试种子 43。复现时应保持软件版本、设备、模型配置与采样条件一致。跨设备或跨版本训练可能产生不同的星座方向和错误计数。
 
 #### 新增主实验配置的适用条件
@@ -420,9 +427,14 @@ AE 为每个用户提供 256 条长度为 4 的复数码字。TS 采用两个 16
 
 | 扩展实验 | 核心问题与观测结果 | 主要图表 |
 |---|---|---|
-| [固定能量](experiments/README.md#固定能量对照) | 每条码字的能量均固定为 $n$ 时，单时隙星座只能分布在单位圆上。`single_16` 在 8 dB 时的 BLER 从 3.10% 升至 16.61% | [单用户](results/experiments/fixed_energy/figures/single_comparison.png) · [双用户](results/experiments/fixed_energy/figures/dual_comparison.png) |
+| [固定能量](experiments/README.md#固定能量对照) | 单时隙下，固定码字能量将星座限制在单位圆上。与平均功率约束相比，单用户四点星座的性能接近，16、64 和 256 点星座的 BLER 大幅升高。双用户中，性能损失在 `dual_4_8` 组最明显 | [单用户](results/experiments/fixed_energy/figures/single_comparison.png) · [双用户](results/experiments/fixed_energy/figures/dual_comparison.png) |
 | [训练信噪比](experiments/README.md#信噪比调度对照) | 八组平均功率模型采用五种训练策略，共 130 次训练。部分策略降低了区间平均 BLER，但未在各组低误块率门限下取得一致增益 | [增益热图](results/experiments/snr/gain.png) · [相对 BLER](results/experiments/snr/relative_bler.png) |
-| [码字 PCA](experiments/README.md#码字主成分分析) | 三组多时隙模型均在各时隙同时发射，最终主子空间最小夹角为 88.89° 至 89.69°。检查点曲线展示近似正交结构的形成过程 | [正交性演化](results/experiments/pca/orthogonality.png) · [接收机对照](results/experiments/pca/receivers.png) |
+| [单用户码本几何](experiments/README.md#单用户码本几何分析) | 16、64、256 点星座的最小距离均小于同阶 QAM，平均最近邻距离均较大，超过基线点距的码字占 58.2% 至 64.1% | [距离统计](results/experiments/geometry/geometry.csv) · [累积分布](results/experiments/geometry/neighbors_cdf.png) |
+| [双用户子空间与码本几何](experiments/README.md#双用户信号子空间与码本几何分析) | 三组多时隙码本的最小主夹角为 88.89° 至 89.69°。两个四时隙配置中，双方的最小投影距离均超过 TS 点距 | [正交性演化](results/experiments/pca/orthogonality.png) · [投影码本统计](results/experiments/pca/geometry.csv) |
+
+**性能增益来自码本几何优化。** 联合训练调整码字位置和接收机的判决边界。三组单用户高阶星座中，多数码字的最近邻距离超过同阶 QAM 的点距。两组双用户四时隙模型中，各用户码本投影到自身主子空间后，所有码字的最近邻距离均超过 TS 网格的点距。相邻消息更容易区分，这解释了上述五组模型在 1% 和 0.1% 两档目标 BLER 下的信噪比增益。
+
+**双用户通过近似正交的子空间抑制干扰。** 三组多时隙模型中，两个用户在各时隙均发送信号。联合训练使双方的码字集中在近似正交的子空间内，因此另一用户的信号在目标用户主子空间内的投影很小。分时传输同样能隔离用户，四时隙模型相对 TS 的额外增益来自各自子空间内的码字排布。
 
 主实验的星座图按复时隙展示 I/Q 坐标。扩展实验将同一消息的所有时隙合并成一条码字，分别给出 [dual_2_2](results/experiments/pca/dual_2_2_pca.png)、[dual_4_4](results/experiments/pca/dual_4_4_pca.png)、[dual_4_8](results/experiments/pca/dual_4_8_pca.png) 的共同坐标投影。计算方法、指标含义与数值分析见[扩展实验说明](experiments/README.md)。
 
@@ -460,7 +472,14 @@ $$
 
 样本量应根据目标 BLER 和期望错误数确定。估计 $10^{-3}$ 附近的性能时，约 30 万块即可期望观测到 300 个错误。若目标为 $10^{-5}$，达到相同的期望错误数约需 3,000 万块。只需比较 1% 或 0.1% 门限时，优先检查门限附近的实际错误计数，无需为消除所有零值而增加整条曲线的测试量。
 
-若仅需加测指定区间，可在对应实验的 `config.json` 中修改 `evaluation.start_db`、`evaluation.stop_db` 和 `evaluation.max_blocks`，随后运行 `python main.py --mode evaluate --experiment single_4 --device cuda`（以 `single_4` 为例）。该命令保留权重，**覆盖该组评估文件及曲线**，不会自动将新旧区间拼接。
+#### 临时加测与恢复
+
+以 `single_4` 为例，若需加测指定区间并保留原有的[固定能量对照条件](#配置生效范围与复现条件)，可按以下步骤操作。
+
+1. 将 `results/single_4/` 整个目录备份到项目外，再按需修改原目录 `config.json` 中的 `evaluation.start_db`、`evaluation.stop_db` 和 `evaluation.max_blocks`。
+2. 运行 `python main.py --mode evaluate --experiment single_4 --device cuda`。该命令保留模型权重，覆盖本组的配置、评估数据和图表，不会拼接新旧测试区间。
+3. 另存加测结果，再用备份恢复整个实验目录。若只备份了原始 `config.json`，恢复该文件后还需重新执行第 2 步的命令，使数据和图表与配置一致。
+4. 单组复测不会更新综合图。若加测期间另行重绘了单用户综合图，恢复后运行 `python main.py --mode plot --experiment single`。双用户综合图使用 `--experiment dual`。
 
 ### 结果文件与数据字段
 

@@ -12,14 +12,14 @@ from main import ROOT, write_csv
 from models import build_models
 from plot import COLORS, INK, plt, read, save
 
-from .receivers import compare, plot_receivers
+from .geometry import distance_stats, nearest_distances
 
 RESULTS = ROOT / "results"
 OUTPUT = RESULTS / "experiments" / "pca"
 
 
 def codeword_pca(books: np.ndarray):
-    """对两个用户的完整码本分别做 PCA，共用同一套主轴定义进行绘图和判决。"""
+    """分别拟合两个用户的主轴，供投影绘图、间距和正交性分析共用。"""
     n = books.shape[-1] // 2
     centered = books - books.mean(axis=1, keepdims=True)
     _, singular, axes = np.linalg.svd(centered, full_matrices=False)
@@ -82,22 +82,22 @@ def plot_pca(path: Path, data: np.ndarray, cfg: Experiment):
     return centered, basis, variance, angle
 
 
-def geometry_rows(name, centered, basis, variance, angle):
-    """在接收机实际使用的投影空间中度量残余干扰与码字间距。"""
+def geometry_rows(name, cfg, centered, basis, variance, angle):
+    """在每个用户自身的 n 维主子空间中比较投影码本与同速率 TS 码本。"""
+    # 分时基线每用户占用 n/2 个时隙，活跃符号平均能量为 2。
+    # 最近两条 TS 码字仅在一个实轴上相差一级，点距等于该轴的电平间隔。
+    order = 2 ** (2 * cfg.k // cfg.n)
+    baseline = np.sqrt(12 / (order - 1))
     geometry = []
     for i in range(2):
+        # 两个码本投到同一组正交单位轴上，不对投影结果重新缩放。
         signal = centered[i] @ basis[i].T
         interference = centered[1 - i] @ basis[i].T
-        distances = np.linalg.norm(signal[:, None] - signal, axis=-1)
-        np.fill_diagonal(distances, np.inf)
-        # 若最坏干扰小于最近点距的一半，则无噪声时所有消息组合都能正确判决。
-        radius = np.linalg.norm(interference, axis=1).max()
         leakage = np.square(interference).sum() / np.square(signal).sum()
         geometry.append(dict(experiment=name, user=i + 1, angle_deg=angle,
-                             retained_variance=variance[i, :basis.shape[1]].sum(),
+                             retained_variance=variance[i, :cfg.n].sum(),
                              interference_to_signal_db=10 * np.log10(leakage),
-                             min_distance=distances.min(), max_interference=radius,
-                             radius_ratio=2 * radius / distances.min()))
+                             **distance_stats(nearest_distances(signal), baseline)))
     return geometry
 
 
@@ -142,30 +142,25 @@ def plot_angles(names, rows, output):
 
 
 def run_study(plot_only=False):
-    """仅分析多时隙主实验的模型和检查点。"""
+    """从多时隙码本绘图，完整运行时另计算几何统计和检查点主夹角。"""
     OUTPUT.mkdir(parents=True, exist_ok=True)
     names = [name for name, cfg in EXPERIMENTS.items() if cfg.users == 2 and cfg.n > 1]
-    geometry, rows, angles = [], [], []
+    geometry, angles = [], []
     for name in names:
         folder = RESULTS / name
         meta = json.loads((folder / "config.json").read_text(encoding="utf-8"))
         cfg = Experiment(**meta["experiment"])
         points = read(folder, "constellation.csv")
         pca = plot_pca(OUTPUT / f"{name}_pca.png", points, cfg)
-        geometry.extend(geometry_rows(name, *pca))
         if not plot_only:
             print(f"[pca] {name}", flush=True)
+            geometry.extend(geometry_rows(name, cfg, *pca))
             angles.extend(checkpoint_angles(folder, cfg))
-            rows.extend(compare(name, folder, cfg, meta["seed"], pca[1]))
 
     if plot_only:
-        with (OUTPUT / "bler.csv").open(encoding="utf-8", newline="") as file:
-            rows = list(csv.DictReader(file))
         with (OUTPUT / "orthogonality.csv").open(encoding="utf-8", newline="") as file:
             angles = list(csv.DictReader(file))
     else:
         write_csv(OUTPUT / "geometry.csv", geometry)
-        write_csv(OUTPUT / "bler.csv", rows)
         write_csv(OUTPUT / "orthogonality.csv", angles)
     plot_angles(names, angles, OUTPUT)
-    plot_receivers(names, rows, OUTPUT)
